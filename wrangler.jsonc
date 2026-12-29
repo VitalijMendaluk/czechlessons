@@ -1,0 +1,16 @@
+{
+  // Назва тут має збігатися з назвою проєкту в Cloudflare
+  "name": "czechlessons",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  // База створюється сама під час першого розгортання
+  "d1_databases": [{ "binding": "DB" }],
+  // Щохвилини перевіряємо, чи не час надіслати нагадування
+  "triggers": { "crons": ["* * * * *"] },
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.png"], "fallthrough": false }
+  ],
+  "observability": { "enabled": true }
+}
