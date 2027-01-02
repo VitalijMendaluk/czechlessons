@@ -153,6 +153,18 @@ const api = async (req, env, url) => {
     return json({ ok: 1 }, 200, { 'set-cookie': await session(env) });
   }
   if (!has || !await authed(req, env)) return json({ error: 'auth' }, 401);
+  if (p === 'recode' && post) { // новий пароль: лише одразу після підтвердження теперішнього
+    const code = String((await req.json()).code || '').trim(), id = await sha(/(?:^|;\s*)s=([\w-]{43})/.exec(req.headers.get('cookie'))[1]);
+    if (code.length < 6 || code.length > 100) return json({ error: 'short' }, 400);
+    if (!await env.DB.prepare('SELECT 1 FROM sessions WHERE id=? AND at>?').bind(id, Date.now() - 12e4).first()) return json({ error: 'old' }, 403);
+    const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    await env.DB.batch([
+      env.DB.prepare("UPDATE kv SET v=? WHERE k='code'").bind(salt + '.' + await hash(code, salt)),
+      env.DB.prepare('DELETE FROM sessions WHERE id<>?').bind(id),
+      env.DB.prepare('DELETE FROM subs'), // цей пристрій підпишеться знову сам, решта після входу
+    ]);
+    return json({ ok: 1 });
+  }
   if (p === 'all') {
     const since = +url.searchParams.get('since') || 0, rev = await get(env, 'rev');
     if (rev === since) return json({ rev, docs: [] });
@@ -190,7 +202,7 @@ self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch{}
 self.addEventListener('notificationclick',e=>{e.notification.close();
  e.waitUntil(self.clients.matchAll({type:'window'}).then(c=>c[0]?c[0].focus():self.clients.openWindow('/')))});
 `;
-const MANIFEST = { id: '/', name: 'Мої уроки', short_name: 'Мої уроки', lang: 'uk', start_url: '/', scope: '/', display: 'standalone', background_color: '#fdfbfc', theme_color: '#fdfbfc', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] };
+const MANIFEST = { id: '/', name: 'Мої уроки', short_name: 'Мої уроки', lang: 'uk', start_url: '/', scope: '/', display: 'standalone', background_color: '#14233c', theme_color: '#14233c', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png', purpose: 'any' }] };
 const SAFE = {
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-robots-tag': 'noindex',
   'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
